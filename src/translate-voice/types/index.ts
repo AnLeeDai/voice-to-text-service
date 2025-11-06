@@ -13,16 +13,20 @@ export interface AIResponse {
   vietnamese: string | null;
 }
 
+export interface AudioInfo {
+  fileName: string;
+  fileSize: number;
+  fileSizeFormatted: string;
+  mimeType: string;
+  fieldName?: string;
+  url?: string;
+}
+
 export interface TranslateVoiceResponse {
   message: string;
-  audioInfo: {
-    fileName: string;
-    fileSize: number;
-    fileSizeFormatted: string;
-    mimeType: string;
-    fieldName: string;
-  } | null;
+  audioInfo: AudioInfo | null;
   aiResponse: AIResponse;
+  model?: string;
   timestamp: Date;
   hasAudioFile: boolean;
   error?: string;

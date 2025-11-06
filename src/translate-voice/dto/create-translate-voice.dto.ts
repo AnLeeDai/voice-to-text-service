@@ -1,9 +1,15 @@
-import { IsOptional } from 'class-validator';
+import { IsOptional, IsString } from 'class-validator';
 
 export class CreateTranslateVoiceDto {
   @IsOptional()
-  targetLanguage: string;
+  @IsString()
+  targetLanguage?: string;
 
   @IsOptional()
-  contents?: string;
+  @IsString()
+  model?: string;
+
+  @IsOptional()
+  @IsString()
+  voice_url?: string;
 }

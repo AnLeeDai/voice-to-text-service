@@ -2,7 +2,12 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { GoogleGenAI } from '@google/genai';
 import { ConfigService } from '@nestjs/config';
 import { CreateTranslateVoiceDto } from './dto/create-translate-voice.dto';
-import { AudioFile, AIResponse, TranslateVoiceResponse } from './types';
+import {
+  AudioFile,
+  AIResponse,
+  TranslateVoiceResponse,
+  AudioInfo,
+} from './types';
 
 @Injectable()
 export class TranslateVoiceService {
@@ -26,45 +31,162 @@ export class TranslateVoiceService {
 QUAN TRỌNG: Chỉ trả về JSON object thuần túy, KHÔNG sử dụng markdown code blocks, không thêm text hay giải thích gì khác. Chỉ JSON object duy nhất.`;
   }
 
+  private allowedModels = [
+    'gemini-2.0-flash-exp',
+    'gemini-2.0-flash-lite',
+    'gemini-2.0-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-flash',
+  ];
+
+  private convertGoogleDriveUrl(url: string): string {
+    // Convert Google Drive share URL to direct download URL
+    const driveRegex =
+      /https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/;
+    const match = url.match(driveRegex);
+
+    if (match) {
+      const fileId = match[1];
+      return `https://drive.google.com/uc?export=download&id=${fileId}`;
+    }
+
+    return url;
+  }
+
+  private async downloadAudioFromUrl(url: string): Promise<{
+    buffer: Buffer;
+    mimeType: string;
+    fileName: string;
+    size: number;
+  }> {
+    try {
+      // Convert Google Drive URL if needed
+      const downloadUrl = this.convertGoogleDriveUrl(url);
+
+      this.logger.log(`Downloading audio from: ${downloadUrl}`);
+
+      const response = await fetch(downloadUrl, {
+        method: 'GET',
+        headers: {
+          'User-Agent': 'VoiceToTextService/1.0',
+        },
+        redirect: 'follow',
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const arrayBuffer = await response.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      const mimeType = response.headers.get('content-type') || 'audio/mpeg';
+      const fileName = url.split('/').pop()?.split('?')[0] || 'audio_from_url';
+
+      // Check file size (max 50MB)
+      if (buffer.length > 50 * 1024 * 1024) {
+        throw new Error('Audio file is too large (max 50MB)');
+      }
+
+      // Basic validation that it's not HTML
+      const bufferStart = buffer.toString(
+        'utf8',
+        0,
+        Math.min(100, buffer.length),
+      );
+      if (
+        bufferStart.toLowerCase().includes('<html') ||
+        bufferStart.toLowerCase().includes('<!doctype')
+      ) {
+        throw new Error(
+          'URL returned HTML content instead of audio file. Make sure the Google Drive file is publicly accessible.',
+        );
+      }
+
+      return {
+        buffer,
+        mimeType,
+        fileName,
+        size: buffer.length,
+      };
+    } catch (error) {
+      this.logger.error('Error downloading audio from URL:', error);
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      throw new BadRequestException(
+        `Failed to download audio from URL: ${errorMessage}`,
+      );
+    }
+  }
+
   async create(
     voiceFile: AudioFile | undefined,
     createTranslateVoiceDto: CreateTranslateVoiceDto,
   ): Promise<TranslateVoiceResponse> {
-    const { contents } = createTranslateVoiceDto;
+    const { model, voice_url } = createTranslateVoiceDto;
 
-    // Chuẩn bị thông tin audio để trả về
-    const audioInfo = voiceFile
-      ? {
-          fileName: voiceFile.originalname,
-          fileSize: voiceFile.size,
-          fileSizeFormatted: `${(voiceFile.size / 1024 / 1024).toFixed(2)} MB`,
-          mimeType: voiceFile.mimetype,
-          fieldName: voiceFile.fieldname,
-        }
-      : null;
+    // Kiểm tra model có hợp lệ không
+    if (model && !this.allowedModels.includes(model)) {
+      throw new BadRequestException(
+        `Invalid model. Allowed models are: ${this.allowedModels.join(', ')}`,
+      );
+    }
+
+    // Kiểm tra có ít nhất một trong hai: file hoặc URL
+    if (!voiceFile && !voice_url) {
+      throw new BadRequestException(
+        'Either voice file or voice_url is required',
+      );
+    }
+
+    let audioBuffer: Buffer;
+    let audioMimeType: string;
+    let audioInfo: AudioInfo | null = null;
+
+    if (voiceFile) {
+      // Sử dụng file upload
+      audioBuffer = voiceFile.buffer;
+      audioMimeType = voiceFile.mimetype;
+      audioInfo = {
+        fileName: voiceFile.originalname,
+        fileSize: voiceFile.size,
+        fileSizeFormatted: `${(voiceFile.size / 1024 / 1024).toFixed(2)} MB`,
+        mimeType: voiceFile.mimetype,
+        fieldName: voiceFile.fieldname,
+      };
+    } else if (voice_url) {
+      // Tải file từ URL
+      const downloadedAudio = await this.downloadAudioFromUrl(voice_url);
+      audioBuffer = downloadedAudio.buffer;
+      audioMimeType = downloadedAudio.mimeType;
+      audioInfo = {
+        fileName: downloadedAudio.fileName,
+        fileSize: downloadedAudio.size,
+        fileSizeFormatted: `${(downloadedAudio.size / 1024 / 1024).toFixed(2)} MB`,
+        mimeType: downloadedAudio.mimeType,
+        url: voice_url,
+      };
+    } else {
+      throw new BadRequestException('No audio source provided');
+    }
 
     try {
-      if (!voiceFile) {
-        throw new BadRequestException('Voice file is required');
-      }
-
-      // Upload audio file và xử lý với Gemini
-      const audioData = {
+      // Chuẩn bị audio data cho Gemini
+      const audioDataForGemini = {
         inlineData: {
-          data: voiceFile.buffer.toString('base64'),
-          mimeType: voiceFile.mimetype,
+          data: audioBuffer.toString('base64'),
+          mimeType: audioMimeType,
         },
       };
 
       const responseGoogle = await this.googleGenAI.models.generateContent({
-        model: 'gemini-2.0-flash-exp',
+        model: model || 'gemini-2.0-flash-exp',
         contents: [
           {
             parts: [
               {
-                text: contents || this.getMultiLanguagePrompt(),
+                text: this.getMultiLanguagePrompt(),
               },
-              audioData,
+              audioDataForGemini,
             ],
           },
         ],
@@ -116,24 +238,26 @@ QUAN TRỌNG: Chỉ trả về JSON object thuần túy, KHÔNG sử dụng mark
         message: 'Data retrieved successfully',
         audioInfo: audioInfo,
         aiResponse: aiResponse,
+        model: model || 'gemini-2.0-flash-exp',
         timestamp: new Date(),
-        hasAudioFile: !!voiceFile,
+        hasAudioFile: !!(voiceFile || voice_url),
       };
     } catch (err) {
       this.logger.error('Error processing request:', err);
 
       // Trả về thông tin audio ngay cả khi AI generation thất bại
       return {
-        message: 'Audio file received but AI processing failed',
+        message: 'Audio received but AI processing failed',
         audioInfo: audioInfo,
         aiResponse: {
           pinyin: null,
           china: null,
           vietnamese: null,
         },
+        model: model || 'gemini-2.0-flash-exp',
         error: 'Failed to fetch data from Google GenAI',
         timestamp: new Date(),
-        hasAudioFile: !!voiceFile,
+        hasAudioFile: !!(voiceFile || voice_url),
       };
     }
   }
