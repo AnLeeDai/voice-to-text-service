@@ -6,7 +6,10 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.useGlobalPipes(new ValidationPipe());
   app.enableCors({
-    origin: '*',
+    origin: [
+      'https://voice-to-text-client-zeta.vercel.app',
+      'http://localhost:3000',
+    ],
     methods: 'GET, POST, PUT, DELETE',
     preflightContinue: false,
     optionsSuccessStatus: 204,
