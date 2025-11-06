@@ -18,6 +18,6 @@ async function bootstrap() {
 }
 
 bootstrap().catch((error) => {
-  console.error('Failed to start the application:', error);
+  console.error('Không thể khởi động ứng dụng:', error);
   process.exit(1);
 });

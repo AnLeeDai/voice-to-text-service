@@ -55,7 +55,7 @@ export class TranslateVoiceService {
   ];
 
   private convertGoogleDriveUrl(url: string): string {
-    // Convert Google Drive share URL to direct download URL
+    // Chuyển đổi URL chia sẻ Google Drive sang URL tải trực tiếp
     const driveRegex =
       /https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/;
     const match = url.match(driveRegex);
@@ -75,10 +75,10 @@ export class TranslateVoiceService {
     size: number;
   }> {
     try {
-      // Convert Google Drive URL if needed
+      // Chuyển đổi URL Google Drive nếu cần
       const downloadUrl = this.convertGoogleDriveUrl(url);
 
-      this.logger.log(`Downloading audio from: ${downloadUrl}`);
+      this.logger.log(`Đang tải audio từ: ${downloadUrl}`);
 
       const response = await fetch(downloadUrl, {
         method: 'GET',
@@ -89,7 +89,7 @@ export class TranslateVoiceService {
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        throw new Error(`Lỗi HTTP! trạng thái: ${response.status}`);
       }
 
       const arrayBuffer = await response.arrayBuffer();
@@ -99,7 +99,7 @@ export class TranslateVoiceService {
 
       // Check file size (max 50MB)
       if (buffer.length > 50 * 1024 * 1024) {
-        throw new Error('Audio file is too large (max 50MB)');
+        throw new Error('Kích thước file âm thanh quá lớn (tối đa 50MB)');
       }
 
       // Basic validation that it's not HTML
@@ -113,7 +113,7 @@ export class TranslateVoiceService {
         bufferStart.toLowerCase().includes('<!doctype')
       ) {
         throw new Error(
-          'URL returned HTML content instead of audio file. Make sure the Google Drive file is publicly accessible.',
+          'URL trả về nội dung HTML thay vì file âm thanh. Hãy đảm bảo file Google Drive được chia sẻ công khai.',
         );
       }
 
@@ -124,11 +124,11 @@ export class TranslateVoiceService {
         size: buffer.length,
       };
     } catch (error) {
-      this.logger.error('Error downloading audio from URL:', error);
+      this.logger.error('Lỗi khi tải audio từ URL:', error);
       const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
+        error instanceof Error ? error.message : 'Lỗi không xác định';
       throw new BadRequestException(
-        `Failed to download audio from URL: ${errorMessage}`,
+        `Không thể tải file âm thanh từ URL: ${errorMessage}`,
       );
     }
   }
@@ -142,14 +142,14 @@ export class TranslateVoiceService {
     // Kiểm tra model có hợp lệ không
     if (model && !this.allowedModels.includes(model)) {
       throw new BadRequestException(
-        `Invalid model. Allowed models are: ${this.allowedModels.join(', ')}`,
+        `Model không hợp lệ. Các model được phép: ${this.allowedModels.join(', ')}`,
       );
     }
 
     // Kiểm tra có ít nhất một trong hai: file hoặc URL
     if (!voiceFile && !voice_url) {
       throw new BadRequestException(
-        'Either voice file or voice_url is required',
+        'Yêu cầu cung cấp file âm thanh hoặc đường dẫn URL',
       );
     }
 
@@ -181,7 +181,7 @@ export class TranslateVoiceService {
         url: voice_url,
       };
     } else {
-      throw new BadRequestException('No audio source provided');
+      throw new BadRequestException('Không có nguồn âm thanh được cung cấp');
     }
 
     try {
@@ -215,7 +215,7 @@ export class TranslateVoiceService {
 
       const generatedText: string =
         responseGoogle.candidates?.[0]?.content?.parts?.[0]?.text ??
-        'Failed to generate text or response was incomplete.';
+        'Không thể tạo văn bản hoặc phản hồi không đầy đủ.';
 
       // Parse JSON response từ AI
       let aiResponse: AIResponse;
@@ -241,11 +241,11 @@ export class TranslateVoiceService {
           // Giữ nguyên response từ AI, không custom
           aiResponse = parsedResponse;
         } else {
-          throw new Error('Invalid response format');
+          throw new Error('Định dạng phản hồi không hợp lệ');
         }
       } catch (error) {
         this.logger.warn(
-          'Failed to parse AI response as JSON, using fallback:',
+          'Không thể phân tích phản hồi AI thành JSON, sử dụng fallback:',
           error,
         );
         // Fallback nếu AI không trả về JSON đúng format
@@ -257,7 +257,7 @@ export class TranslateVoiceService {
       }
 
       return {
-        message: 'Data retrieved successfully',
+        message: 'Lấy dữ liệu thành công',
         audioInfo: audioInfo,
         aiResponse: aiResponse,
         model: model || 'gemini-2.0-flash-exp',
@@ -265,11 +265,11 @@ export class TranslateVoiceService {
         hasAudioFile: !!(voiceFile || voice_url),
       };
     } catch (err) {
-      this.logger.error('Error processing request:', err);
+      this.logger.error('Lỗi khi xử lý yêu cầu:', err);
 
       // Trả về thông tin audio ngay cả khi AI generation thất bại
       return {
-        message: 'Audio received but AI processing failed',
+        message: 'Đã nhận audio nhưng xử lý AI thất bại',
         audioInfo: audioInfo,
         aiResponse: {
           pinyin: null,
@@ -277,7 +277,7 @@ export class TranslateVoiceService {
           vietnamese: null,
         },
         model: model || 'gemini-2.0-flash-exp',
-        error: 'Failed to fetch data from Google GenAI',
+        error: 'Không thể lấy dữ liệu từ Google GenAI',
         timestamp: new Date(),
         hasAudioFile: !!(voiceFile || voice_url),
       };
