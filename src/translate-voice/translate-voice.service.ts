@@ -22,13 +22,28 @@ export class TranslateVoiceService {
 
   private getMultiLanguagePrompt(): string {
     return `Hãy chuyển đổi audio này thành text và trả về kết quả theo định dạng JSON chính xác như sau:
-{
-  "pinyin": "[text được chuyển sang pinyin]",
-  "china": "[text được dịch sang tiếng Trung giản thể]", 
-  "vietnamese": "[text được chuyển sang tiếng Việt]"
-}
+            {
+              "pinyin": "text được chuyển sang pinyin",
+              "china": "text được dịch sang tiếng Trung giản thể", 
+              "vietnamese": "text được chuyển sang tiếng Việt"
+            }
 
-QUAN TRỌNG: Chỉ trả về JSON object thuần túy, KHÔNG sử dụng markdown code blocks, không thêm text hay giải thích gì khác. Chỉ JSON object duy nhất.`;
+            YÊU CẦU ĐỘ CHÍNH XÁC CAO:
+            - Hãy NGHE KỸ toàn bộ audio nhiều lần để đảm bảo độ chính xác tuyệt đối
+            - Phiên âm chính xác từng âm tiết, từng thanh điệu trong audio
+            - Nếu không chắc chắn, hãy nghe lại và xác nhận trước khi trả kết quả
+            - Ưu tiên độ chính xác hơn tốc độ xử lý
+
+            QUAN TRỌNG VỀ ĐỊNH DẠNG: 
+            - Chỉ trả về JSON object thuần túy, KHÔNG sử dụng markdown code blocks
+            - Không thêm text hay giải thích gì khác, chỉ JSON object duy nhất
+
+            QUY TRÌNH XỬ LÝ ĐỀ XUẤT:
+            1. Nghe và phiên âm chính xác nội dung tiếng Trung từ audio
+            2. Chuyển đổi sang pinyin với đầy đủ thanh điệu
+            3. Viết lại bằng chữ Hán giản thể chính xác
+            4. Dịch sang tiếng Việt sát nghĩa với văn phong tự nhiên
+            5. Kiểm tra lại tất cả các field trước khi trả kết quả`;
   }
 
   private allowedModels = [
@@ -190,6 +205,12 @@ QUAN TRỌNG: Chỉ trả về JSON object thuần túy, KHÔNG sử dụng mark
             ],
           },
         ],
+        config: {
+          temperature: 0.1, // Giảm temperature để kết quả ổn định và chính xác hơn
+          topK: 1, // Chọn token có xác suất cao nhất
+          topP: 0.8, // Giảm diversity để tập trung vào kết quả chính xác
+          maxOutputTokens: 8192, // Tăng giới hạn token cho văn bản dài
+        },
       });
 
       const generatedText: string =
@@ -217,6 +238,7 @@ QUAN TRỌNG: Chỉ trả về JSON object thuần túy, KHÔNG sử dụng mark
           parsedResponse.china &&
           parsedResponse.vietnamese
         ) {
+          // Giữ nguyên response từ AI, không custom
           aiResponse = parsedResponse;
         } else {
           throw new Error('Invalid response format');
